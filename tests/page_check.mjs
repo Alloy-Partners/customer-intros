@@ -1,0 +1,298 @@
+// Page checks for the CEO review page. Run: node tests/page_check.mjs
+// Serves the repo on a local port, swaps the pinned supabase-js CDN script for tests/stub-supabase.js (the local
+// server drops the integrity attribute, since the stub can't match the real bundle's hash), blocks Google Fonts,
+// and fails on any other outside request. Exit code 1 if any check fails.
+import { chromium } from "playwright";
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SHOTS = process.env.SHOTS || "";
+const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@";
+const INTRO = "These are people the Alloy team knows who might want to meet you. Mark Keep for anyone you'd like us to ask, "
+  + "Cut for anyone we shouldn't contact (current customers, active deals, people to avoid). Nobody hears from us until you submit.";
+const UNKNOWN = "We don't have that email on file for a review. Reply to Mike's email and we'll sort it out.";
+const HEADERS = ["Name", "Title", "Organization", "Why we think they're a fit", "Keep / Cut", "Note (optional)"];
+
+// ---------- fixtures ----------
+const company = { slug: "acme-health", name: "Acme Health", ceo_name: "Pat Lee" };
+const other = { slug: "beta-care", name: "Beta Care", ceo_name: "Sam Roe" };
+const row = (id, rank, batch, published_at, extra = {}) => ({ id, company_slug: "acme-health", batch, rank, published_at,
+  name: `Person ${id}`, title: `Title ${id}`, org: `Org ${id}`, why: `Why ${id} fits.`, ...extra });
+const threeRows = [
+  row("r2", 2, "2026-12-18", "2026-12-18T10:00:00Z"),
+  row("r1", 1, "2026-12-18", "2026-12-18T10:00:00Z", { why: "Runs <b>rev cycle</b> & ops at a 12-hospital system." }),
+  row("r3", 3, "2026-12-18", "2026-12-18T10:00:00Z"),
+  row("old1", 1, "2026-11-01", "2026-11-01T10:00:00Z", { name: "Stale Person" }),   // older batch: never shown
+];
+const base = (over = {}) => ({ email: "ceo@acme.com", tables: { companies: [company], review_rows: threeRows,
+  review_answers: [], review_submissions: [] }, ...over });
+
+// ---------- tiny harness ----------
+const results = [];
+async function check(name, fn) {
+  try { await fn(); results.push([true, name]); console.log(`PASS  ${name}`); }
+  catch (e) { results.push([false, name]); console.log(`FAIL  ${name}\n      ${String(e && e.message || e).split("\n")[0]}`); }
+}
+function assert(cond, msg) { if (!cond) throw new Error(msg); }
+function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); }
+
+// ---------- local server ----------
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml", ".css": "text/css" };
+let sawIntegrity = false;
+const server = http.createServer(async (req, res) => {
+  let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (p.endsWith("/")) p += "index.html";
+  try {
+    let body = await readFile(join(ROOT, p));
+    if (p.endsWith("index.html")) {
+      let html = body.toString();
+      if (/<script[^>]+supabase-js@[^>]+integrity="sha384-[^"]+"/.test(html)) sawIntegrity = true;
+      html = html.replace(/(<script[^>]+supabase-js@[^>]+?)\s+integrity="[^"]*"/, "$1");
+      body = Buffer.from(html);
+    }
+    res.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream" });
+    res.end(body);
+  } catch { res.writeHead(404); res.end("not found"); }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const ORIGIN = `http://127.0.0.1:${server.address().port}`;
+const stub = await readFile(join(ROOT, "tests", "stub-supabase.js"), "utf8");
+
+const browser = await chromium.launch();
+const outside = [];
+async function open(scenario, { path = "/", viewport = { width: 1280, height: 900 } } = {}) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => outside.push(`pageerror: ${e.message}`));
+  await page.addInitScript((s) => { window.__SCENARIO = s; }, scenario);
+  await page.route("**/*", (route) => {
+    const u = route.request().url();
+    if (u.startsWith(CDN)) return route.fulfill({ status: 200, contentType: "text/javascript", body: stub });
+    if (u.startsWith(ORIGIN)) return route.continue();
+    if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return route.abort();
+    outside.push(u); return route.abort();
+  });
+  await page.goto(ORIGIN + path);
+  return { page, ctx };
+}
+const calls = (page) => page.evaluate(() => window.__calls);
+const writes = async (page, table, op) => (await calls(page)).filter((c) => c.table === table && c.op === op);
+const rowsLoc = (page) => page.locator("[data-row]");
+async function signedIn(scenario, opts) {
+  const o = await open(scenario, opts);
+  await o.page.waitForSelector("[data-row], #confirm:not(.hide), #empty:not(.hide), #chooser:not(.hide)", { timeout: 5000 });
+  return o;
+}
+
+// ---------- checks ----------
+await check("signed out: shows the sign-in form", async () => {
+  const { page, ctx } = await open(base({ email: null }));
+  await page.waitForSelector("#login:not(.hide)", { timeout: 5000 });
+  assert(await page.locator("#login input[type=email]").isVisible(), "email field visible");
+  eq((await page.locator("#login button[type=submit]").innerText()).trim(), "Email me a sign-in link", "button copy");
+  assert(await page.locator("#app").isHidden(), "app hidden while signed out");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/signin.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("sign-in: magic link with shouldCreateUser false and the page URL (incl. hash) as redirect", async () => {
+  const { page, ctx } = await open(base({ email: null }), { path: "/#acme-health" });
+  await page.waitForSelector("#login:not(.hide)");
+  await page.fill("#login input[type=email]", "ceo@acme.com");
+  await page.click("#login button[type=submit]");
+  await page.waitForFunction(() => window.__calls.some((c) => c.auth === "signInWithOtp"));
+  const c = (await calls(page)).find((x) => x.auth === "signInWithOtp");
+  eq(c.args.email, "ceo@acme.com", "email");
+  eq(c.args.options.shouldCreateUser, false, "shouldCreateUser");
+  eq(c.args.options.emailRedirectTo, `${ORIGIN}/#acme-health`, "emailRedirectTo");
+  await page.waitForFunction(() => /check your inbox/i.test(document.querySelector("#loginMsg").textContent));
+  await ctx.close();
+});
+
+await check("sign-in: unknown email gets the on-file message and reveals no company", async () => {
+  const { page, ctx } = await open(base({ email: null, otpError: { status: 422, message: "Signups not allowed for otp" } }));
+  await page.waitForSelector("#login:not(.hide)");
+  await page.fill("#login input[type=email]", "stranger@x.com");
+  await page.click("#login button[type=submit]");
+  await page.waitForFunction((t) => document.querySelector("#loginMsg").textContent.trim() === t, UNKNOWN, { timeout: 3000 });
+  const text = await page.locator("body").innerText();
+  assert(!text.includes("Acme"), "no company name on the page");
+  await ctx.close();
+});
+
+await check("signed in, 3 rows: renders 3 rows in rank order from the newest batch only", async () => {
+  const { page, ctx } = await signedIn(base());
+  eq(await rowsLoc(page).count(), 3, "row count");
+  const names = await page.locator("[data-row] [data-col=name]").allInnerTexts();
+  eq(names.map((s) => s.trim()), ["Person r1", "Person r2", "Person r3"], "rank order");
+  assert(!(await page.locator("body").innerText()).includes("Stale Person"), "older batch hidden");
+  await ctx.close();
+});
+
+await check("signed in: company name, intro line verbatim, exact column headers, people/marked header", async () => {
+  const { page, ctx } = await signedIn(base());
+  assert((await page.locator("#companyName").innerText()).includes("Acme Health"), "company name");
+  eq((await page.locator("#intro").innerText()).trim(), INTRO, "intro line");
+  eq((await page.locator("thead th").allTextContents()).map((s) => s.trim()), HEADERS, "headers (DOM text; CSS may uppercase)");
+  eq((await page.locator("#glance").innerText()).trim(), "3 people · 0 marked", "glance header");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/review-desktop.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("signed in: DB text is escaped, not rendered as HTML", async () => {
+  const { page, ctx } = await signedIn(base());
+  eq(await page.locator("[data-row] [data-col=why] b").count(), 0, "no injected <b>");
+  assert((await page.locator("[data-row]").first().innerText()).includes("<b>rev cycle</b> & ops"), "literal text shown");
+  await ctx.close();
+});
+
+await check("Submit is disabled until every row has Keep or Cut; each choice upserts the answer", async () => {
+  const { page, ctx } = await signedIn(base());
+  const submit = page.locator("#submit");
+  assert(await submit.isDisabled(), "disabled at 0/3");
+  await page.click('[data-row="r1"] [data-choice=keep]');
+  await page.click('[data-row="r2"] [data-choice=cut]');
+  assert(await submit.isDisabled(), "disabled at 2/3");
+  eq((await page.locator("#glance").innerText()).trim(), "3 people · 2 marked", "glance after 2");
+  await page.click('[data-row="r3"] [data-choice=keep]');
+  await page.waitForFunction(() => !document.querySelector("#submit").disabled, null, { timeout: 3000 });
+  await page.waitForFunction(() => window.__calls.filter((c) => c.table === "review_answers" && c.op === "upsert").length >= 3, null, { timeout: 3000 }).catch(() => {});
+  const ups = await writes(page, "review_answers", "upsert");
+  eq(ups.length, 3, "three upserts");
+  eq(ups[0].payload, { row_id: "r1", company_slug: "acme-health", choice: "keep", note: null }, "upsert payload");
+  assert(ups.every((u) => !("updated_by" in u.payload)), "never sends updated_by");
+  eq(await page.locator('[data-row="r2"] [data-choice=cut]').getAttribute("aria-pressed"), "true", "Cut pressed");
+  await ctx.close();
+});
+
+await check("note: debounced 600ms into one upsert, 500-char cap with counter", async () => {
+  const { page, ctx } = await signedIn(base());
+  const note = page.locator('[data-row="r1"] textarea');
+  eq(await note.getAttribute("maxlength"), "500", "maxlength");
+  await note.pressSequentially("Active deal, skip", { delay: 25 });
+  await page.waitForTimeout(250);
+  eq((await writes(page, "review_answers", "upsert")).length, 0, "no save while typing");
+  await page.waitForTimeout(900);
+  const ups = await writes(page, "review_answers", "upsert");
+  eq(ups.length, 1, "exactly one save after the pause");
+  eq(ups[0].payload, { row_id: "r1", company_slug: "acme-health", choice: null, note: "Active deal, skip" }, "note payload");
+  assert((await page.locator('[data-row="r1"] [data-count]').innerText()).includes("17/500"), "counter");
+  await ctx.close();
+});
+
+await check("saved answers load back into the page", async () => {
+  const s = base(); s.tables.review_answers = [{ row_id: "r2", company_slug: "acme-health", choice: "cut", note: "Current customer" }];
+  const { page, ctx } = await signedIn(s);
+  eq(await page.locator('[data-row="r2"] [data-choice=cut]').getAttribute("aria-pressed"), "true", "cut restored");
+  eq(await page.locator('[data-row="r2"] textarea').inputValue(), "Current customer", "note restored");
+  eq((await page.locator("#glance").innerText()).trim(), "3 people · 1 marked", "glance");
+  await ctx.close();
+});
+
+await check("submit: inserts exactly one review_submissions row, then shows confirmation and locks inputs", async () => {
+  const { page, ctx } = await signedIn(base());
+  for (const [id, c] of [["r1", "keep"], ["r2", "cut"], ["r3", "keep"]]) await page.click(`[data-row="${id}"] [data-choice=${c}]`);
+  await page.locator('[data-row="r3"] textarea').pressSequentially("Board member", { delay: 10 });
+  await page.waitForFunction(() => !document.querySelector("#submit").disabled);
+  await page.click("#submit");
+  await page.waitForSelector("#confirm:not(.hide)", { timeout: 3000 });
+  const subs = await writes(page, "review_submissions", "insert");
+  eq(subs.length, 1, "one insert");
+  eq(subs[0].payload, { company_slug: "acme-health", batch: "2026-12-18" }, "submission payload");
+  const all = await calls(page), iSub = all.findIndex((c) => c.table === "review_submissions" && c.op === "insert");
+  assert(all.findIndex((c) => c.table === "review_answers" && c.payload && c.payload.note === "Board member") < iSub, "pending note flushed before submit");
+  assert(/^Thanks, submitted on .+\. We'll take it from here\.$/.test((await page.locator("#confirm").innerText()).trim().split("\n")[0]), "confirmation copy");
+  assert(await page.locator('[data-row="r1"] [data-choice=cut]').isDisabled(), "choice buttons disabled");
+  assert(await page.locator('[data-row="r1"] textarea').isDisabled(), "notes disabled");
+  assert(await page.locator("#submit").isHidden(), "submit gone");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/confirmed.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("already submitted: confirmation state on load, inputs disabled", async () => {
+  const s = base();
+  s.tables.review_answers = ["r1", "r2", "r3"].map((id) => ({ row_id: id, company_slug: "acme-health", choice: "keep", note: null }));
+  s.tables.review_submissions = [{ id: "s1", company_slug: "acme-health", batch: "2026-12-18", submitted_at: "2026-12-17T15:00:00Z" }];
+  const { page, ctx } = await signedIn(s);
+  await page.waitForSelector("#confirm:not(.hide)");
+  const t = (await page.locator("#confirm").innerText()).trim();
+  assert(t.startsWith("Thanks, submitted on") && t.includes("Dec") && t.includes("We'll take it from here."), `confirmation copy: ${t}`);
+  eq(await rowsLoc(page).count(), 3, "rows still visible");
+  assert(await page.locator('[data-row="r2"] [data-choice=keep]').isDisabled(), "buttons disabled");
+  assert(await page.locator('[data-row="r2"] textarea').isDisabled(), "notes disabled");
+  await ctx.close();
+});
+
+await check("a submission for an older batch does not lock the newest batch", async () => {
+  const s = base();
+  s.tables.review_submissions = [{ id: "s0", company_slug: "acme-health", batch: "2026-11-01", submitted_at: "2026-11-02T15:00:00Z" }];
+  const { page, ctx } = await signedIn(s);
+  assert(await page.locator("#confirm").isHidden(), "no confirmation");
+  assert(await page.locator('[data-row="r1"] [data-choice=keep]').isEnabled(), "inputs live");
+  await ctx.close();
+});
+
+await check("refused update (answers locked server-side): friendly message, choice not kept", async () => {
+  const { page, ctx } = await signedIn(base({ refuse: ["review_answers"] }));
+  await page.click('[data-row="r1"] [data-choice=keep]');
+  await page.waitForFunction(() => /already submitted/i.test(document.querySelector("#toast").textContent), null, { timeout: 3000 });
+  eq(await page.locator('[data-row="r1"] [data-choice=keep]').getAttribute("aria-pressed"), "false", "choice rolled back");
+  await ctx.close();
+});
+
+await check("no company access: neutral message, nothing revealed", async () => {
+  const s = base(); s.tables.companies = [];
+  const { page, ctx } = await signedIn(s);
+  assert(await page.locator("#empty").isVisible(), "empty state");
+  eq(await rowsLoc(page).count(), 0, "no rows");
+  await ctx.close();
+});
+
+await check("two companies: #slug picks one; no hash shows a chooser", async () => {
+  const s = base(); s.tables.companies = [company, other];
+  s.tables.review_rows = [...threeRows, { ...row("b1", 1, "2026-12-18", "2026-12-18T10:00:00Z"), company_slug: "beta-care", name: "Beta Person" }];
+  let { page, ctx } = await signedIn(s, { path: "/#beta-care" });
+  assert((await page.locator("#companyName").innerText()).includes("Beta Care"), "hash picked Beta Care");
+  eq(await rowsLoc(page).count(), 1, "Beta rows only");
+  await ctx.close();
+  ({ page, ctx } = await signedIn(s));
+  assert(await page.locator("#chooser").isVisible(), "chooser shown");
+  await page.click('#chooser a[href="#acme-health"]');
+  await page.waitForFunction(() => document.querySelectorAll("[data-row]").length === 3, null, { timeout: 3000 });
+  await ctx.close();
+});
+
+await check("mobile (390px): rows render as stacked cards, no horizontal scroll", async () => {
+  const { page, ctx } = await signedIn(base(), { viewport: { width: 390, height: 844 } });
+  eq(await rowsLoc(page).count(), 3, "3 cards");
+  eq(await page.locator("[data-row]").first().evaluate((el) => getComputedStyle(el).display), "block", "row is a block card");
+  assert(await page.locator("thead").evaluate((el) => getComputedStyle(el).position === "absolute" || getComputedStyle(el).display === "none"), "header row hidden");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no horizontal overflow");
+  assert(await page.locator('[data-row="r1"] [data-choice=keep]').isVisible(), "choices visible");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/review-mobile.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("page source: no service_role / sb_secret; publishable key only; pinned CDN with SRI; no other scripts", async () => {
+  const files = ["index.html", "config.js"].map((f) => join(ROOT, f));
+  const src = (await Promise.all(files.map((f) => readFile(f, "utf8")))).join("\n");
+  assert(!src.includes("service_role"), "no service_role");
+  assert(!src.includes("sb_secret"), "no sb_secret");
+  assert(src.includes("sb_publishable_VYIzNUnkXD38jkmCI8M4Hw_XPtmEnjl"), "publishable key in config.js");
+  const scripts = [...src.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+  eq(scripts.filter((s) => /^https?:/.test(s)), ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"], "external scripts");
+  assert(sawIntegrity, "CDN script carries a sha384 integrity attribute");
+  assert(!/google-analytics|googletagmanager|gtag\(|plausible|segment\.com|hotjar/i.test(src), "no analytics");
+  assert(!src.includes("\u2014"), "no em dashes");
+});
+
+await check("no unexpected outside requests or page errors", async () => { eq(outside, [], "outside requests / errors"); });
+
+await browser.close();
+server.close();
+const failed = results.filter(([ok]) => !ok).length;
+console.log(`\n${results.length - failed}/${results.length} checks passed`);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Customer Intros | Alloy Partners</title>
+<link rel="icon" href="alloy-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Alloy Partners design system: white canvas, near-black ink, ultramarine accents, sapphire for depth,
+     outlined pill buttons, the 58-degree diagonal motif. DM Sans is the sanctioned web fallback for NeuSans. */
+  :root {
+    --ink: #171717; --body: #26262B; --muted: #6B6B73; --line: #E6E6E6; --wash: #F6F6F8;
+    --ultramarine: #2929E2; --ultra-soft: #EEEEFD; --ultra-line: #CFCFF8; --sapphire: #081D59;
+    --bad: #C0362C; --bad-soft: #FBEDEC;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--body); }
+  body { font: 300 16px/1.6 "DM Sans", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--ultramarine); text-underline-offset: 3px; }
+  b, strong { font-weight: 500; color: var(--ink); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 30px; }
+  @media (max-width: 640px) { .wrap { padding: 0 16px; } }
+  .hide { display: none !important; }
+
+  /* header */
+  .top { position: relative; z-index: 2; }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 88px; gap: 16px; }
+  .logo { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
+  .logo img { height: 32px; }
+  .logo span { font: 400 12px/1 "Roboto Mono", monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+    padding-left: 14px; border-left: 1px solid var(--line); }
+  .who { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); min-width: 0; }
+  .who #who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 640px) { .logo span, .who #who { display: none; } }
+
+  .motif { position: absolute; right: 0; top: 0; width: 28vw; max-width: 400px; height: 520px; z-index: 0; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent); mask-image: linear-gradient(to bottom, #000 50%, transparent); }
+  @media (max-width: 1000px) { .motif { display: none; } }
+  main { position: relative; z-index: 1; padding-bottom: 140px; }
+
+  /* type */
+  .eyebrow { font: 400 12px/1 "Roboto Mono", monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--ultramarine); margin: 0 0 18px; }
+  h1 { font: 400 clamp(34px, 5.6vw, 64px)/1.04 "DM Sans", Arial, sans-serif; letter-spacing: -0.035em; color: var(--ink); margin: 0 0 22px; max-width: 860px; }
+  h1 em { font-style: normal; color: var(--ultramarine); }
+  .lede { font-size: 18px; line-height: 1.6; max-width: 760px; margin: 0; color: var(--body); }
+  .meta { font-size: 14px; color: var(--muted); }
+  .hero { padding: 28px 0 34px; }
+  .glance { display: inline-flex; align-items: center; gap: 10px; margin: 26px 0 0; font: 400 14px/1 "DM Sans", Arial, sans-serif;
+    color: var(--sapphire); background: var(--ultra-soft); border-radius: 999px; padding: 10px 16px; }
+
+  /* buttons and fields */
+  button { font: 400 15px/1 "DM Sans", Arial, sans-serif; color: var(--ink); background: #fff; border: 1px solid var(--ink);
+    border-radius: 999px; padding: 12px 20px; cursor: pointer; transition: background .15s, color .15s, border-color .15s, opacity .15s; }
+  button:hover:not(:disabled) { background: var(--ink); color: #fff; }
+  button.primary { background: var(--ultramarine); border-color: var(--ultramarine); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--sapphire); border-color: var(--sapphire); }
+  button.ghost { border-color: var(--line); padding: 7px 13px; font-size: 13px; }
+  button.ghost:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--ultramarine); outline-offset: 2px; }
+  input[type=email], textarea { font: 300 15px/1.45 "DM Sans", Arial, sans-serif; color: var(--ink); width: 100%;
+    padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea { resize: vertical; min-height: 44px; font-size: 14px; padding: 8px 10px; }
+  textarea:disabled { background: var(--wash); color: var(--muted); }
+
+  /* sign in */
+  .login { max-width: 540px; padding: 36px 0 80px; }
+  .login form { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+  .login input { flex: 1 1 260px; }
+  #loginMsg { min-height: 24px; margin-top: 14px; }
+  #loginMsg.err { color: var(--bad); }
+
+  /* review table */
+  table.review { width: 100%; border-collapse: collapse; }
+  .review thead th { font: 400 11px/1.3 "Roboto Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+    text-align: left; padding: 0 14px 12px 0; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+  .review td { padding: 20px 14px 20px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 15px; font-weight: 400; color: var(--body); }
+  .review th:last-child, .review td:last-child { padding-right: 0; }
+  .review col.c-name { width: 15%; } .review col.c-title { width: 13%; } .review col.c-org { width: 13%; }
+  .review col.c-why { width: 29%; } .review col.c-choice { width: 13%; } .review col.c-note { width: 17%; }
+  .review [data-col=name] { font: 400 18px/1.25 "DM Sans", Arial, sans-serif; color: var(--ink); letter-spacing: -0.01em; }
+  .review [data-col=title], .review [data-col=org] { color: var(--body); }
+  .review [data-col=why] { line-height: 1.55; font-weight: 300; color: var(--ink); }
+  .review tr[data-state=keep] td:first-child { box-shadow: inset 3px 0 0 var(--ultramarine); }
+  .review tr[data-state=keep] td:first-child, .review tr[data-state=cut] td:first-child { padding-left: 14px; }
+  .review tr[data-state=cut] td:not(:nth-child(5)):not(:nth-child(6)) { color: var(--muted); }
+  .review tr[data-state=cut] td:first-child { box-shadow: inset 3px 0 0 var(--line); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; background: #fff; }
+  .seg button { border: 0; padding: 8px 15px; font-size: 14px; border-radius: 999px; background: transparent; }
+  .seg button:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+  .seg button[data-choice=keep][aria-pressed=true] { background: var(--ultramarine); color: #fff; }
+  .seg button[data-choice=cut][aria-pressed=true] { background: var(--ink); color: #fff; }
+  .seg button:disabled { opacity: 1; cursor: default; }
+  .seg button:disabled[aria-pressed=false] { color: #B5B5BB; }
+  .count { display: block; text-align: right; font: 400 11px/1.6 "Roboto Mono", monospace; color: var(--muted); }
+  .cell-label { display: none; }
+
+  @media (max-width: 640px) {
+    table.review, .review tbody, .review tr, .review td { display: block; width: 100%; }
+    .review thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .review tr { border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px 14px; margin: 0 0 14px; }
+    .review tr[data-state=keep] { border-color: var(--ultra-line); box-shadow: inset 4px 0 0 var(--ultramarine); }
+    .review tr[data-state=keep] td:first-child, .review tr[data-state=cut] td:first-child { box-shadow: none; padding-left: 0; }
+    .review td { border: 0; padding: 0; }
+    .review [data-col=name] { font-size: 20px; margin-bottom: 4px; }
+    .review [data-col=title], .review [data-col=org] { display: inline; font-size: 14px; color: var(--muted); }
+    .review [data-col=title]:not(:empty) + [data-col=org]:not(:empty)::before { content: " · "; }
+    .review [data-col=why] { margin: 12px 0 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .cell-label { display: block; font: 400 10px/1.6 "Roboto Mono", monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+    .seg { display: flex; width: 100%; }
+    .seg button { flex: 1; padding: 11px 0; font-size: 15px; }
+    .review [data-col=note] { margin-top: 12px; }
+  }
+
+  /* states */
+  .callout { border-left: 3px solid var(--ultramarine); background: var(--ultra-soft); border-radius: 0 10px 10px 0; padding: 18px 22px; margin: 0 0 28px; }
+  .callout p { margin: 0; } .callout p + p { margin-top: 6px; }
+  .callout .big { font-size: 20px; color: var(--ink); font-weight: 400; }
+  .empty { color: var(--muted); padding: 30px 0; max-width: 620px; }
+  .chooser ul { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; max-width: 520px; }
+  .chooser a { display: block; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 18px; }
+  .chooser a:hover { border-color: var(--ultramarine); color: var(--ultramarine); }
+
+  /* sticky submit bar */
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: rgba(255,255,255,.96); backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); }
+  .bar .wrap { display: flex; justify-content: space-between; align-items: center; min-height: 76px; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
+  .bar .progress { display: grid; gap: 6px; min-width: 0; flex: 1; max-width: 420px; }
+  .track { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .track i { display: block; height: 100%; width: 0; background: var(--ultramarine); transition: width .25s; }
+  #saveState { font-size: 13px; color: var(--muted); }
+
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 11px 18px;
+    border-radius: 12px; font-size: 14px; z-index: 5; max-width: min(560px, calc(100vw - 32px)); box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+  .toast.err { background: var(--bad); }
+  footer { font-size: 13px; color: var(--muted); padding: 34px 0; }
+</style>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+</head>
+<body>
+<svg class="motif" viewBox="0 0 460 900" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
+  <g stroke="#2929E2" stroke-width="1.6" fill="none">
+    <line x1="460" y1="200" x2="0" y2="1100"/><line x1="560" y1="200" x2="100" y2="1100"/><line x1="660" y1="200" x2="200" y2="1100"/>
+    <line x1="760" y1="200" x2="300" y2="1100"/><line x1="860" y1="200" x2="400" y2="1100"/><line x1="960" y1="200" x2="500" y2="1100"/>
+  </g>
+</svg>
+
+<header class="top"><div class="wrap">
+  <a class="logo" href="https://www.alloypartners.com/" target="_blank" rel="noopener"><img src="alloy-logo.svg" alt="Alloy Partners"><span>Customer Intros</span></a>
+  <div class="who"><span id="who"></span><button id="signout" class="ghost hide" type="button">Sign out</button></div>
+</div></header>
+
+<main class="wrap">
+  <p id="loading" class="empty">Loading...</p>
+
+  <section id="login" class="login hide" aria-labelledby="loginTitle">
+    <p class="eyebrow">Customer intros</p>
+    <h1 id="loginTitle">Sign in</h1>
+    <p class="lede">Enter the email Alloy has on file for you and we'll send a one-time sign-in link. No password needed.</p>
+    <form id="loginForm" novalidate>
+      <input type="email" id="email" required placeholder="you@company.com" autocomplete="email" aria-label="Your email">
+      <button class="primary" type="submit">Email me a sign-in link</button>
+    </form>
+    <p id="loginMsg" class="meta" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="app" class="hide">
+    <div class="hero">
+      <p class="eyebrow">Customer intros</p>
+      <h1 id="companyName"></h1>
+      <p class="lede" id="intro">These are people the Alloy team knows who might want to meet you. Mark Keep for anyone you'd like us to ask, Cut for anyone we shouldn't contact (current customers, active deals, people to avoid). Nobody hears from us until you submit.</p>
+      <p class="glance" id="glance" aria-live="polite"></p>
+    </div>
+
+    <div id="confirm" class="callout hide" role="status"></div>
+    <div id="empty" class="empty hide"></div>
+    <div id="chooser" class="chooser hide"></div>
+
+    <table class="review hide" id="table">
+      <colgroup><col class="c-name"><col class="c-title"><col class="c-org"><col class="c-why"><col class="c-choice"><col class="c-note"></colgroup>
+      <thead><tr><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Organization</th><th scope="col">Why we think they're a fit</th><th scope="col">Keep / Cut</th><th scope="col">Note (optional)</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+  <footer>Alloy Partners · Prepared for you. Please don't forward.</footer>
+</main>
+
+<div class="bar hide" id="bar"><div class="wrap">
+  <div class="progress"><span id="barText" class="meta"></span><span class="track" aria-hidden="true"><i id="barFill"></i></span></div>
+  <span id="saveState" aria-live="polite"></span>
+  <button class="primary" id="submit" type="button" disabled>Submit</button>
+</div></div>
+<div class="toast hide" id="toast" role="alert"></div>
+
+<script>
+(async function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
+  const NOTE_MAX = 500, NOTE_DEBOUNCE = 600;
+  const LOCKED = "These answers were already submitted, so they're locked. Reply to Mike's email if something needs to change.";
+
+  // read the hash before supabase-js consumes a magic-link token or error from it
+  const rawHash = location.hash.slice(1);
+  const linkError = /(^|&)error(_code|_description)?=/.test(rawHash);
+  const hashSlug = () => { const h = location.hash.slice(1); return SLUG.test(h) ? h : ""; };
+
+  function toast(text, isErr) {
+    const el = $("toast"); el.textContent = text; el.classList.toggle("err", !!isErr); el.classList.remove("hide");
+    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hide"), isErr ? 6000 : 2200);
+  }
+  function show(id) { for (const s of ["loading", "login", "app"]) $(s).classList.toggle("hide", s !== id); }
+
+  const cfg = window.CUSTOMER_INTROS || {};
+  if (!window.supabase || !cfg.supabaseUrl) { $("loading").textContent = "This page couldn't load. Refresh to try again."; return; }
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+
+  // S: the signed-in CEO's view of one company's newest batch
+  const S = { user: null, companies: [], company: null, batch: null, rows: [], answers: {}, submittedAt: null,
+    timers: {}, chains: {}, pending: 0, failed: false };
+
+  // ---------- sign in ----------
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("email").value.trim(), msg = $("loginMsg");
+    msg.classList.remove("err");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = "Enter a full email address."; msg.classList.add("err"); return; }
+    msg.textContent = "Sending...";
+    const btn = e.target.querySelector("button"); btn.disabled = true;
+    try { if (hashSlug()) localStorage.setItem("ci_slug", hashSlug()); } catch (_) { /* private mode */ }
+    const { error } = await sb.auth.signInWithOtp({ email, options: {
+      emailRedirectTo: location.origin + location.pathname + location.hash, shouldCreateUser: false } });
+    btn.disabled = false;
+    if (!error) { msg.textContent = `Check your inbox. We sent a sign-in link to ${email}.`; return; }
+    msg.classList.add("err");
+    msg.textContent = error.status === 429 || /rate limit|security purposes/i.test(error.message || "")
+      ? "We just sent a link. Give it a minute, then check your inbox (and spam) before trying again."
+      : "We don't have that email on file for a review. Reply to Mike's email and we'll sort it out.";
+  });
+  $("signout").addEventListener("click", async () => { await sb.auth.signOut(); location.replace(location.pathname); });
+
+  sb.auth.onAuthStateChange((_e, session) => { if (session && !S.user) start(session.user); });
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) start(session.user);
+  else {
+    show("login");
+    if (linkError) { $("loginMsg").textContent = "That sign-in link has expired or was already used. Enter your email for a fresh one."; $("loginMsg").classList.add("err"); }
+  }
+
+  // ---------- load ----------
+  async function start(user) {
+    if (S.user) return;
+    S.user = user;
+    $("who").textContent = user.email || ""; $("signout").classList.remove("hide");
+    const { data, error } = await sb.from("companies").select("slug,name").order("name");
+    show("app");
+    if (error) return emptyState("We couldn't load your list just now. Refresh to try again.");
+    S.companies = data || [];
+    if (!S.companies.length) return emptyState("There's nothing for you to review right now. If you expected a list, reply to Mike's email.");
+    window.addEventListener("hashchange", () => { const s = hashSlug(); if (s && s !== S.company?.slug) pick(); });
+    pick();
+  }
+
+  function pick() {
+    let stored = ""; try { stored = localStorage.getItem("ci_slug") || ""; } catch (_) { /* ignore */ }
+    const want = hashSlug() || stored;
+    const found = S.companies.find((c) => c.slug === want);
+    if (found || S.companies.length === 1) {
+      const c = found || S.companies[0];
+      try { localStorage.removeItem("ci_slug"); } catch (_) { /* ignore */ }
+      if (S.companies.length > 1 && hashSlug() !== c.slug) history.replaceState(null, "", "#" + c.slug);
+      return loadCompany(c);
+    }
+    reset();
+    $("companyName").textContent = "Choose a company";
+    $("intro").classList.add("hide"); $("glance").classList.add("hide");
+    const ch = $("chooser");
+    ch.innerHTML = `<p class="meta">You have lists for more than one company.</p><ul>${S.companies.map((c) =>
+      `<li><a href="#${esc(c.slug)}">${esc(c.name)}</a></li>`).join("")}</ul>`;
+    ch.classList.remove("hide");
+  }
+
+  function reset() {
+    for (const t of Object.values(S.timers)) clearTimeout(t);
+    Object.assign(S, { company: null, batch: null, rows: [], answers: {}, submittedAt: null, timers: {}, chains: {}, pending: 0, failed: false });
+    for (const id of ["confirm", "empty", "chooser", "table", "bar"]) $(id).classList.add("hide");
+    $("rows").innerHTML = ""; $("saveState").textContent = "";
+  }
+
+  function emptyState(text) {
+    reset();
+    $("companyName").textContent = "Nothing to review";
+    $("intro").classList.add("hide"); $("glance").classList.add("hide");
+    $("empty").textContent = text; $("empty").classList.remove("hide");
+  }
+
+  async function loadCompany(c) {
+    reset();
+    S.company = c;
+    $("companyName").innerHTML = `People who might want to meet <em>${esc(c.name)}</em>`;
+    $("intro").classList.remove("hide"); $("glance").classList.remove("hide");
+    $("glance").textContent = "Loading...";
+    const [rows, answers, subs] = await Promise.all([
+      sb.from("review_rows").select("id,batch,rank,name,title,org,why,published_at").eq("company_slug", c.slug).order("published_at", { ascending: false }),
+      sb.from("review_answers").select("row_id,choice,note").eq("company_slug", c.slug),
+      sb.from("review_submissions").select("batch,submitted_at").eq("company_slug", c.slug).order("submitted_at", { ascending: false }),
+    ]);
+    if (S.company !== c) return;   // switched companies while loading
+    if (rows.error || answers.error || subs.error) return emptyState("We couldn't load your list just now. Refresh to try again.");
+    const all = rows.data || [];
+    if (!all.length) { $("glance").classList.add("hide"); $("empty").textContent = "Your list is still being prepared. We'll email you when it's ready."; $("empty").classList.remove("hide"); return; }
+    S.batch = all[0].batch;   // newest published batch
+    S.rows = all.filter((r) => r.batch === S.batch).sort((a, b) => a.rank - b.rank);
+    const ids = new Set(S.rows.map((r) => r.id));
+    for (const a of answers.data || []) if (ids.has(a.row_id)) S.answers[a.row_id] = { choice: a.choice || null, note: a.note || "" };
+    const sub = (subs.data || []).find((s) => s.batch === S.batch);
+    S.submittedAt = sub ? sub.submitted_at : null;
+    render();
+  }
+
+  // ---------- render ----------
+  function rowHtml(r) {
+    const a = S.answers[r.id] || {}, note = a.note || "", off = S.submittedAt ? " disabled" : "";
+    const btn = (k, label) => `<button type="button" data-choice="${k}" aria-pressed="${a.choice === k}"${off}>${label}</button>`;
+    return `<tr data-row="${esc(r.id)}" data-state="${a.choice || ""}">
+      <td data-col="name">${esc(r.name)}</td>
+      <td data-col="title">${esc(r.title)}</td>
+      <td data-col="org">${esc(r.org)}</td>
+      <td data-col="why"><span class="cell-label">Why we think they're a fit</span>${esc(r.why)}</td>
+      <td data-col="choice"><div class="seg" role="group" aria-label="Keep or cut ${esc(r.name)}">${btn("keep", "Keep")}${btn("cut", "Cut")}</div></td>
+      <td data-col="note"><textarea rows="2" maxlength="${NOTE_MAX}" aria-label="Note about ${esc(r.name)} (optional)"
+        placeholder="${S.submittedAt ? "" : "Anything we should know?"}"${off}>${esc(note)}</textarea>
+        <span class="count" data-count>${note.length}/${NOTE_MAX}</span></td></tr>`;
+  }
+
+  function render() {
+    $("rows").innerHTML = S.rows.map(rowHtml).join("");
+    $("table").classList.remove("hide");
+    for (const tr of $("rows").querySelectorAll("tr[data-row]")) {
+      const id = tr.dataset.row;
+      tr.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => setChoice(id, b.dataset.choice)));
+      const ta = tr.querySelector("textarea");
+      ta.addEventListener("input", () => {
+        tr.querySelector("[data-count]").textContent = `${ta.value.length}/${NOTE_MAX}`;
+        S.answers[id] = { ...(S.answers[id] || { choice: null }), note: ta.value };
+        clearTimeout(S.timers[id]);
+        S.timers[id] = setTimeout(() => { delete S.timers[id]; save(id); }, NOTE_DEBOUNCE);
+        saveState("pending");
+      });
+    }
+    if (S.submittedAt) {
+      const d = new Date(S.submittedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+      $("confirm").innerHTML = `<p class="big">Thanks, submitted on ${esc(d)}. We'll take it from here.</p>
+        <p class="meta">Your answers are below for reference. Need to change something? Reply to Mike's email.</p>`;
+      $("confirm").classList.remove("hide");
+      $("bar").classList.add("hide");
+    } else $("bar").classList.remove("hide");
+    tally();
+  }
+
+  function tally() {
+    const n = S.rows.length, k = S.rows.filter((r) => S.answers[r.id]?.choice).length;
+    $("glance").textContent = `${n} ${n === 1 ? "person" : "people"} · ${k} marked`;
+    $("barText").textContent = k === n ? "Every row is marked. Submit when you're ready." : `${k} of ${n} marked. Mark Keep or Cut on every row to submit.`;
+    $("barFill").style.width = n ? `${Math.round((k / n) * 100)}%` : "0";
+    $("submit").disabled = !!S.submittedAt || k !== n || n === 0;
+  }
+
+  function paint(id) {
+    const tr = $("rows").querySelector(`tr[data-row="${CSS.escape(id)}"]`), a = S.answers[id] || {};
+    if (!tr) return;
+    tr.dataset.state = a.choice || "";
+    tr.querySelectorAll("[data-choice]").forEach((b) => b.setAttribute("aria-pressed", String(a.choice === b.dataset.choice)));
+  }
+
+  // ---------- save ----------
+  function saveState(s) {
+    $("saveState").textContent = s === "pending" ? "Saving..." : s === "saved" ? "All changes saved" : s === "error" ? "Not saved" : "";
+  }
+
+  function setChoice(id, choice) {
+    if (S.submittedAt) return;
+    const prev = S.answers[id] || { choice: null, note: "" };
+    if (prev.choice === choice) return;
+    S.answers[id] = { ...prev, choice };
+    clearTimeout(S.timers[id]); delete S.timers[id];   // this save carries the current note too
+    paint(id); tally();
+    save(id, prev.choice);
+  }
+
+  // one write per row at a time, in order; the server stamps updated_by and refuses writes after submit
+  function save(id, rollbackChoice) {
+    const a = S.answers[id] || {};
+    const payload = { row_id: id, company_slug: S.company.slug, choice: a.choice || null, note: (a.note || "").trim().slice(0, NOTE_MAX) || null };
+    S.pending++; saveState("pending");
+    const p = (S.chains[id] || Promise.resolve()).then(async () => {
+      const { error } = await sb.from("review_answers").upsert(payload, { onConflict: "row_id" });
+      S.pending--;
+      if (!error) { if (!S.pending) saveState("saved"); return true; }
+      saveState("error");
+      if (rollbackChoice !== undefined && S.answers[id]) { S.answers[id].choice = rollbackChoice; paint(id); tally(); }
+      const refused = error.code === "42501" || /row-level security|permission/i.test(error.message || "");
+      toast(refused ? LOCKED : "We couldn't save that. Check your connection and try again.", true);
+      return false;
+    });
+    S.chains[id] = p;
+    return p;
+  }
+
+  // ---------- submit ----------
+  $("submit").addEventListener("click", async () => {
+    const btn = $("submit");
+    if (btn.disabled || S.submittedAt) return;
+    btn.disabled = true; btn.textContent = "Submitting...";
+    // flush notes still waiting on the debounce: answers lock the moment the submission lands
+    for (const id of Object.keys(S.timers)) { clearTimeout(S.timers[id]); delete S.timers[id]; save(id); }
+    const ok = (await Promise.all(Object.values(S.chains))).every((x) => x !== false);
+    if (!ok) { btn.textContent = "Submit"; tally(); return; }
+    const { error } = await sb.from("review_submissions").insert({ company_slug: S.company.slug, batch: S.batch });
+    btn.textContent = "Submit";
+    if (error) { tally(); toast("We couldn't submit just now. Your answers are saved; try again in a moment.", true); return; }
+    S.submittedAt = new Date().toISOString();
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  window.addEventListener("beforeunload", (e) => { if (Object.keys(S.timers).length || S.pending) { e.preventDefault(); e.returnValue = ""; } });
+})();
+</script>
+</body>
+</html>
