@@ -21,6 +21,9 @@
     if (st.op === "upsert") {
       const list = Array.isArray(st.payload) ? st.payload : [st.payload];
       if ((sc.refuse || []).includes(st.table)) return refused;
+      const offline = { error: { code: "", message: "TypeError: Failed to fetch" }, data: null };
+      if (sc.failFirst && sc.failFirst > 0) { sc.failFirst--; return offline; }   // drops the next N writes
+      if (list.some((p) => (sc.failRows || []).includes(p.row_id))) return offline;   // these rows never save
       for (const p of list) {
         if (st.table === "review_answers" && locked(p.row_id)) return refused;
         const key = (st.opts && st.opts.onConflict) || "row_id";

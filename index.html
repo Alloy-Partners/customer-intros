@@ -141,7 +141,7 @@
   footer { font-size: 13px; color: var(--muted); padding: 34px 0; }
 </style>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 </head>
 <body>
 <svg class="motif" viewBox="0 0 460 900" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
@@ -162,7 +162,7 @@
   <section id="login" class="login hide" aria-labelledby="loginTitle">
     <p class="eyebrow">Customer intros</p>
     <h1 id="loginTitle">Sign in</h1>
-    <p class="lede">Enter the email Alloy has on file for you and we'll send a one-time sign-in link. No password needed.</p>
+    <p class="lede">Enter the email Alloy has on file for you and we'll send a one-time sign-in link.</p>
     <form id="loginForm" novalidate>
       <input type="email" id="email" required placeholder="you@company.com" autocomplete="email" aria-label="Your email">
       <button class="primary" type="submit">Email me a sign-in link</button>
@@ -188,7 +188,7 @@
       <tbody id="rows"></tbody>
     </table>
   </section>
-  <footer>Alloy Partners · Prepared for you. Please don't forward.</footer>
+  <footer>Alloy Partners</footer>
 </main>
 
 <div class="bar hide" id="bar"><div class="wrap">
@@ -224,7 +224,7 @@
 
   // S: the signed-in CEO's view of one company's newest batch
   const S = { user: null, companies: [], company: null, batch: null, rows: [], answers: {}, submittedAt: null,
-    timers: {}, chains: {}, pending: 0, failed: false };
+    timers: {}, chains: {}, pending: 0, failed: new Set() };
 
   // ---------- sign in ----------
   $("loginForm").addEventListener("submit", async (e) => {
@@ -236,13 +236,16 @@
     const btn = e.target.querySelector("button"); btn.disabled = true;
     try { if (hashSlug()) localStorage.setItem("ci_slug", hashSlug()); } catch (_) { /* private mode */ }
     const { error } = await sb.auth.signInWithOtp({ email, options: {
-      emailRedirectTo: location.origin + location.pathname + location.hash, shouldCreateUser: false } });
+      emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
     btn.disabled = false;
     if (!error) { msg.textContent = `Check your inbox. We sent a sign-in link to ${email}.`; return; }
     msg.classList.add("err");
-    msg.textContent = error.status === 429 || /rate limit|security purposes/i.test(error.message || "")
+    const m = error.message || "";
+    msg.textContent = error.status === 429 || /rate limit|security purposes/i.test(m)
       ? "We just sent a link. Give it a minute, then check your inbox (and spam) before trying again."
-      : "We don't have that email on file for a review. Reply to Mike's email and we'll sort it out.";
+      : error.status === 422 || ["signup_disabled", "otp_disabled", "user_not_found"].includes(error.code) || /signups? not allowed|not found/i.test(m)
+        ? "We don't have that email on file for a review. Reply to Mike's email and we'll sort it out."
+        : "We couldn't send the link. Try again in a minute.";
   });
   $("signout").addEventListener("click", async () => { await sb.auth.signOut(); location.replace(location.pathname); });
 
@@ -289,7 +292,7 @@
 
   function reset() {
     for (const t of Object.values(S.timers)) clearTimeout(t);
-    Object.assign(S, { company: null, batch: null, rows: [], answers: {}, submittedAt: null, timers: {}, chains: {}, pending: 0, failed: false });
+    Object.assign(S, { company: null, batch: null, rows: [], answers: {}, submittedAt: null, timers: {}, chains: {}, pending: 0, failed: new Set() });
     for (const id of ["confirm", "empty", "chooser", "table", "bar"]) $(id).classList.add("hide");
     $("rows").innerHTML = ""; $("saveState").textContent = "";
   }
@@ -396,18 +399,24 @@
   }
 
   // one write per row at a time, in order; the server stamps updated_by and refuses writes after submit
-  function save(id, rollbackChoice) {
+  function save(id, rollbackChoice, quiet) {
     const a = S.answers[id] || {};
     const payload = { row_id: id, company_slug: S.company.slug, choice: a.choice || null, note: (a.note || "").trim().slice(0, NOTE_MAX) || null };
     S.pending++; saveState("pending");
     const p = (S.chains[id] || Promise.resolve()).then(async () => {
       const { error } = await sb.from("review_answers").upsert(payload, { onConflict: "row_id" });
       S.pending--;
-      if (!error) { if (!S.pending) saveState("saved"); return true; }
+      if (!error) { S.failed.delete(id); if (!S.pending) saveState(S.failed.size ? "error" : "saved"); return true; }
       saveState("error");
-      if (rollbackChoice !== undefined && S.answers[id]) { S.answers[id].choice = rollbackChoice; paint(id); tally(); }
       const refused = error.code === "42501" || /row-level security|permission/i.test(error.message || "");
-      toast(refused ? LOCKED : "We couldn't save that. Check your connection and try again.", true);
+      if (refused) {   // locked after submit: undo the click; retrying won't help
+        S.failed.delete(id);
+        if (rollbackChoice !== undefined && S.answers[id]) { S.answers[id].choice = rollbackChoice; paint(id); tally(); }
+        if (!quiet) toast(LOCKED, true);
+        return false;
+      }
+      S.failed.add(id);   // keep the answer on screen; Submit retries it
+      if (!quiet) toast("We couldn't save that. Check your connection and try again.", true);
       return false;
     });
     S.chains[id] = p;
@@ -420,9 +429,11 @@
     if (btn.disabled || S.submittedAt) return;
     btn.disabled = true; btn.textContent = "Submitting...";
     // flush notes still waiting on the debounce: answers lock the moment the submission lands
+    // and retry any row whose last write failed, so one dropped save doesn't block submitting
     for (const id of Object.keys(S.timers)) { clearTimeout(S.timers[id]); delete S.timers[id]; save(id); }
-    const ok = (await Promise.all(Object.values(S.chains))).every((x) => x !== false);
-    if (!ok) { btn.textContent = "Submit"; tally(); return; }
+    for (const id of [...S.failed]) save(id, undefined, true);
+    await Promise.all(Object.values(S.chains));
+    if (S.failed.size) { btn.textContent = "Submit"; tally(); toast("Some answers didn't save. Check your connection and try again.", true); return; }
     const { error } = await sb.from("review_submissions").insert({ company_slug: S.company.slug, batch: S.batch });
     btn.textContent = "Submit";
     if (error) { tally(); toast("We couldn't submit just now. Your answers are saved; try again in a moment.", true); return; }
