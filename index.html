@@ -410,6 +410,7 @@
       saveState("error");
       const refused = error.code === "42501" || /row-level security|permission/i.test(error.message || "");
       if (refused) {   // locked after submit: undo the click; retrying won't help
+        if (quiet) { S.failed.add(id); S.lockHit = true; return false; }   // Submit retry: never treat as saved
         S.failed.delete(id);
         if (rollbackChoice !== undefined && S.answers[id]) { S.answers[id].choice = rollbackChoice; paint(id); tally(); }
         if (!quiet) toast(LOCKED, true);
@@ -431,9 +432,10 @@
     // flush notes still waiting on the debounce: answers lock the moment the submission lands
     // and retry any row whose last write failed, so one dropped save doesn't block submitting
     for (const id of Object.keys(S.timers)) { clearTimeout(S.timers[id]); delete S.timers[id]; save(id); }
+    S.lockHit = false;
     for (const id of [...S.failed]) save(id, undefined, true);
     await Promise.all(Object.values(S.chains));
-    if (S.failed.size) { btn.textContent = "Submit"; tally(); toast("Some answers didn't save. Check your connection and try again.", true); return; }
+    if (S.failed.size) { btn.textContent = "Submit"; tally(); toast(S.lockHit ? LOCKED : "Some answers didn't save. Check your connection and try again.", true); return; }
     const { error } = await sb.from("review_submissions").insert({ company_slug: S.company.slug, batch: S.batch });
     btn.textContent = "Submit";
     if (error) { tally(); toast("We couldn't submit just now. Your answers are saved; try again in a moment.", true); return; }
@@ -442,7 +444,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  window.addEventListener("beforeunload", (e) => { if (Object.keys(S.timers).length || S.pending) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", (e) => { if (Object.keys(S.timers).length || S.pending || S.failed.size) { e.preventDefault(); e.returnValue = ""; } });
 })();
 </script>
 </body>

@@ -296,6 +296,29 @@ await check("a save that keeps failing blocks Submit with a clear message, Submi
   await ctx.close();
 });
 
+await check("Submit retry refused as locked (42501): no submission, locked message shown", async () => {
+  const { page, ctx } = await signedIn(base({ rowScript: { r1: ["offline", "refused"] } }));
+  for (const [id, c] of [["r1", "keep"], ["r2", "cut"], ["r3", "keep"]]) await page.click(`[data-row="${id}"] [data-choice=${c}]`);
+  await page.waitForFunction(() => window.__calls.filter((c) => c.op === "upsert").length >= 3, null, { timeout: 3000 });
+  await page.waitForTimeout(100);
+  await page.click("#submit");
+  await page.waitForFunction(() => /already submitted, so they're locked/.test(document.querySelector("#toast").textContent), null, { timeout: 3000 });
+  eq((await writes(page, "review_submissions", "insert")).length, 0, "no submission insert");
+  assert(await page.locator("#confirm").isHidden(), "no confirmation");
+  eq((await writes(page, "review_answers", "upsert")).filter((u) => u.payload.row_id === "r1").length, 2, "r1 retried once");
+  await ctx.close();
+});
+
+await check("beforeunload warns while a save has failed", async () => {
+  const { page, ctx } = await signedIn(base({ failRows: ["r1"] }));
+  await page.click('[data-row="r1"] [data-choice=keep]');
+  await page.waitForFunction(() => /couldn't save/i.test(document.querySelector("#toast").textContent), null, { timeout: 3000 });
+  await page.waitForTimeout(50);
+  const warned = await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  assert(warned, "beforeunload prevented");
+  await ctx.close();
+});
+
 await check("no unrequested copy: footer is just 'Alloy Partners'; sign-in lede has no extra line", async () => {
   const { page, ctx } = await open(base({ email: null }));
   await page.waitForSelector("#login:not(.hide)");
