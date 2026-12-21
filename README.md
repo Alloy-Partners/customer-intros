@@ -8,7 +8,9 @@ contact). Rich text is built as DOM text nodes; only strict http(s) links become
 
 `check/` is the Relationship Check: an Alloy teammate signs in with their Alloy email and rates how well they know
 each of their connections (Close / Know / Met / Don't know / Private, optional note). It saves as they go; they see only
-their own rows.
+their own rows. A card on the page lets the teammate turn on (or off) an opt-in scan of who they've emailed (headers
+only, healthcare addresses only); rows found that way are marked "From your email", and a read-only line such as
+"You've emailed 14 times, last in Oct 2026" can show under a person. Neither ever sets a rating.
 
 This repo is public on purpose and holds **no data**: only the page. Names, titles, organizations and the "why"
 lines load from Supabase after the CEO signs in by magic link, and row-level security limits each CEO to their own
