@@ -270,6 +270,63 @@ await check("mobile (390px): stacked cards, no horizontal scroll", async () => {
   await ctx.close();
 });
 
+await check("email opt-in card: plain words, off by default, toggling saves only the flag on my own status row", async () => {
+  const { page, ctx } = await signedIn(base());
+  assert(await page.locator("#emailCard").isVisible(), "card shown");
+  const card = (await page.locator("#emailCard").innerText()).replace(/\s+/g, " ");
+  for (const s of ["Find contacts from your email too?", "We'd look only at who you've emailed and when",
+    "(never subjects or message text)", "keep only addresses at healthcare organizations",
+    "show you everything before it's used", "You can turn it off anytime."]) assert(card.includes(s), `card has: ${s}`);
+  eq(await page.locator("#emailOptin").isChecked(), false, "off by default");
+  assert((await page.locator("#emailState").innerText()).includes("Off."), "off state");
+  await page.check("#emailOptin");
+  await page.waitForFunction(() => /^On\./.test(document.querySelector("#emailState").textContent), null, { timeout: 3000 });
+  let u = await updates(page, "check_status");
+  eq(u.map((c) => c.payload), [{ email_scan_optin: true }], "only the flag");
+  eq(u[0].filters, [["teammate_email", ME]], "own row");
+  await page.uncheck("#emailOptin");
+  await page.waitForFunction(() => /^Off\./.test(document.querySelector("#emailState").textContent), null, { timeout: 3000 });
+  u = await updates(page, "check_status");
+  eq(u.map((c) => c.payload), [{ email_scan_optin: true }, { email_scan_optin: false }], "turned off again");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/check-email-card.png`, fullPage: false });
+  await ctx.close();
+});
+
+await check("email opt-in: loads on when already opted in; a failed save puts the switch back", async () => {
+  const s = base({ failFirst: 1 }); s.tables.check_status[0].email_scan_optin = true;
+  const { page, ctx } = await signedIn(s);
+  eq(await page.locator("#emailOptin").isChecked(), true, "loaded on");
+  await page.uncheck("#emailOptin");
+  await page.waitForFunction(() => /didn't save/i.test(document.querySelector("#emailState").textContent), null, { timeout: 3000 });
+  eq(await page.locator("#emailOptin").isChecked(), true, "switch reverted");
+  await ctx.close();
+});
+
+await check("email opt-in card hidden when there's no check for me", async () => {
+  const { page, ctx } = await signedIn(base({ tables: { check_rows: [], check_status: [] } }));
+  assert(await page.locator("#emailCard").isHidden(), "card hidden");
+  await ctx.close();
+});
+
+await check("email hint and 'From your email' mark show as text under the person; no rating is set", async () => {
+  const s = base();
+  s.tables.check_rows[1] = row(1, { email_hint: "You've emailed 14 times, last in Oct 2026" });
+  s.tables.check_rows[0] = row(2, { from_email: true, person_label: "Cy Synthetic", email_hint: "They've emailed you 2 times <img src=x onerror=alert(1)>" });
+  const { page, ctx } = await signedIn(s);
+  eq((await page.locator('[data-row="id1"] [data-hint]').innerText()).trim(), "You've emailed 14 times, last in Oct 2026", "hint");
+  assert(await page.locator('[data-row="id1"] [data-from-email]').isHidden(), "LinkedIn row has no email mark");
+  assert(await page.locator('[data-row="id2"] [data-from-email]').isVisible(), "email row marked");
+  eq((await page.locator('[data-row="id2"] [data-from-email]').innerText()).trim().toLowerCase(), "from your email", "mark text");
+  eq(await page.locator('[data-row="id2"] img').count(), 0, "hint text never becomes HTML");
+  assert((await page.locator('[data-row="id2"] [data-hint]').innerText()).includes("<img src=x"), "literal hint");
+  assert(await page.locator('[data-row="id3"] [data-hint]').isHidden(), "no hint, nothing shown");
+  eq(await page.locator('[data-row="id1"] select').inputValue(), "", "a hint never sets a rating");
+  eq((await page.locator("[data-row] [data-col=person] [data-label]").allInnerTexts()).map((x) => x.trim()),
+    ["Person 1, Title 1", "Cy Synthetic", "Person 3, Title 3"], "labels");
+  eq((await updates(page, "check_rows")).length, 0, "nothing written");
+  await ctx.close();
+});
+
 await check("page source: publishable key only, pinned CDN with SRI, no analytics, copy rules", async () => {
   const src = (await Promise.all(["check/index.html", "config.js"].map((f) => readFile(join(ROOT, f), "utf8")))).join("\n");
   const SR = "service" + "_role", SS = "sb" + "_secret";   // split so a repo secret grep doesn't flag this file

@@ -114,6 +114,16 @@
     .scale td:last-child, .scale th:last-child { display: none; }
   }
 
+  .card { border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 26px 0 0; max-width: 760px; }
+  .card h2 { margin: 0 0 8px; font-size: 20px; }
+  .card p { margin: 0 0 12px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 400; color: var(--ink); }
+  .switch input { width: 18px; height: 18px; accent-color: var(--ultramarine); cursor: pointer; }
+  #emailState { margin: 10px 0 0; min-height: 22px; }
+  #emailState[data-s=err] { color: var(--bad); }
+  .hint { display: block; margin-top: 3px; font-size: 13px; font-weight: 300; color: var(--muted); }
+  .badge { display: inline-block; margin-top: 5px; font: 400 10px/1.6 "Roboto Mono", monospace; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ultramarine); background: var(--ultra-soft); border-radius: 4px; padding: 1px 6px; }
   .callout { border-left: 3px solid var(--ok); background: var(--wash); border-radius: 0 10px 10px 0; padding: 16px 20px; margin: 22px 0 0; max-width: 760px; }
   .callout p { margin: 0; }
   .empty { color: var(--muted); padding: 30px 0; max-width: 620px; }
@@ -162,6 +172,14 @@
       <h1>Who do you know?</h1>
       <div class="intro" id="intro"></div>
       <p class="meta" id="due"></p>
+      <section id="emailCard" class="card hide" aria-labelledby="emailTitle">
+        <h2 id="emailTitle">Find contacts from your email too?</h2>
+        <p>We'd look only at who you've emailed and when
+          (never subjects or message text), keep only addresses at healthcare organizations, and show you everything
+          before it's used. You can turn it off anytime.</p>
+        <label class="switch"><input type="checkbox" id="emailOptin"> <span>Yes, look at who I've emailed</span></label>
+        <p id="emailState" class="meta" role="status" aria-live="polite"></p>
+      </section>
     </div>
     <div id="body">
       <h2>How to pick</h2>
@@ -267,16 +285,17 @@
     S.user = user; S.email = (user.email || "").toLowerCase();
     $("who").textContent = user.email || ""; $("signout").classList.remove("hide");
     show("app");
-    const st = await sb.from("check_status").select("teammate_email,status,intro_minutes,due").eq("teammate_email", S.email).maybeSingle();
+    const st = await sb.from("check_status").select("teammate_email,status,intro_minutes,due,email_scan_optin").eq("teammate_email", S.email).maybeSingle();
     const rows = [];
     for (let from = 0; ; from += PAGE) {   // PostgREST returns at most 1,000 rows per request
-      const { data, error } = await sb.from("check_rows").select("id,ref,rank,person_label,org,connected_on,rating,note")
+      const { data, error } = await sb.from("check_rows").select("id,ref,rank,person_label,org,connected_on,rating,note,email_hint,from_email")
         .eq("teammate_email", S.email).order("rank").range(from, from + PAGE - 1);
       if (error || st.error) return emptyState("We couldn't load your list just now. Refresh to try again.");
       rows.push(...(data || []));
       if (!data || data.length < PAGE) break;
     }
     S.rows = rows; S.status = st.data || null;
+    paintEmail();
     if (!S.rows.length) return emptyState("There's nothing for you to rate right now. If you expected a list, reply to Mike's email.");
     $("intro").innerHTML = introHtml(S.status && S.status.intro_minutes);
     $("due").textContent = S.status && S.status.due ? `Please finish by ${S.status.due}.` : "";
@@ -299,7 +318,7 @@
     const opts = `<option value=""${r.rating ? "" : " selected"}></option>` + SCALE.map(([l]) =>
       `<option value="${esc(l)}"${r.rating === l ? " selected" : ""}>${esc(l)}</option>`).join("");
     return `<tr data-row="${esc(r.id)}" data-rated="${!!r.rating}" class="${i === S.focus ? "focus" : ""}">
-      <td data-col="person">${esc(r.person_label)}</td>
+      <td data-col="person"><span data-label>${esc(r.person_label)}</span><span class="hint hide" data-hint></span><span class="badge hide" data-from-email>From your email</span></td>
       <td data-col="org">${esc(r.org)}</td>
       <td data-col="date">${esc(fmtDate(r.connected_on))}</td>
       <td data-col="rate"><span class="cell-label">How well you know them</span>
@@ -314,6 +333,11 @@
     $("rows").innerHTML = S.rows.map(rowHtml).join("");
     for (const tr of $("rows").querySelectorAll("tr[data-row]")) {
       const id = tr.dataset.row;
+      const r = S.rows.find((x) => x.id === id);
+      const hint = tr.querySelector("[data-hint]");   // read-only line from the email scan; text only, never HTML
+      hint.textContent = r.email_hint || "";
+      hint.classList.toggle("hide", !r.email_hint);
+      tr.querySelector("[data-from-email]").classList.toggle("hide", !r.from_email);
       tr.addEventListener("focusin", () => setFocus([...$("rows").children].indexOf(tr), false));
       tr.querySelector("select").addEventListener("change", (e) => { setRating(id, e.target.value || null); });
       const inp = tr.querySelector("input");
@@ -391,6 +415,29 @@
     for (const id of Object.keys(S.timers)) { clearTimeout(S.timers[id]); delete S.timers[id]; await saveNote(id); }
     if (!(await setStatus("Done"))) { btn.disabled = false; btn.textContent = "I'm done"; $("count").textContent = "That didn't save. Check your connection and try again."; return; }
     window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // ---------- email scan opt-in (check_status.email_scan_optin; only the teammate can set their own) ----------
+  function paintEmail(msg, state) {
+    const card = $("emailCard");
+    card.classList.toggle("hide", !S.status);
+    if (!S.status) return;
+    const on = !!S.status.email_scan_optin;
+    $("emailOptin").checked = on;
+    $("emailState").dataset.s = state || "";
+    $("emailState").textContent = msg || (on
+      ? "On. We'll add anyone we find to this list for you to rate. Nothing is used until you do."
+      : "Off. We don't look at your email.");
+  }
+  $("emailOptin").addEventListener("change", async (e) => {
+    const want = e.target.checked;
+    e.target.disabled = true;
+    $("emailState").dataset.s = ""; $("emailState").textContent = "Saving...";
+    const { error } = await sb.from("check_status").update({ email_scan_optin: want }).eq("teammate_email", S.email);
+    e.target.disabled = false;
+    if (error) { e.target.checked = !want; return paintEmail("That didn't save. Check your connection and try again.", "err"); }
+    S.status = { ...(S.status || {}), email_scan_optin: want };
+    paintEmail();
   });
 
   // ---------- keyboard ----------
