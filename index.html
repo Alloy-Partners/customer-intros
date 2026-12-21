@@ -117,6 +117,45 @@
     .review [data-col=note] { margin-top: 12px; }
   }
 
+  /* org cards (connector model) */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; }
+  .chips button { padding: 8px 14px; font-size: 14px; border-color: var(--line); }
+  .chips button:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+  .chips button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .tier { margin: 0 0 40px; }
+  .tier-head { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--ink); padding-bottom: 10px; margin-bottom: 4px; }
+  .tier-head h2 { font: 400 24px/1.2 "DM Sans", Arial, sans-serif; letter-spacing: -0.02em; color: var(--ink); margin: 0; }
+  .tier-head span { font: 400 12px/1 "Roboto Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px 32px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .card[data-state=ask] { box-shadow: inset 3px 0 0 var(--ultramarine); padding-left: 16px; }
+  .card[data-state=talking], .card[data-state=skip], .card[data-state=dont_contact], .card[data-state=cut] { box-shadow: inset 3px 0 0 var(--line); padding-left: 16px; }
+  .card h3 { font: 400 21px/1.25 "DM Sans", Arial, sans-serif; letter-spacing: -0.01em; color: var(--ink); margin: 0 0 6px; }
+  .tag { display: inline-block; font: 400 11px/1 "Roboto Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--sapphire);
+    background: var(--ultra-soft); border-radius: 999px; padding: 6px 10px; margin-left: 8px; vertical-align: middle; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0 14px; font-size: 15px; }
+  .facts dt { font: 400 11px/1.9 "Roboto Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; color: var(--ink); font-weight: 400; }
+  .why-list { margin: 0; padding-left: 18px; line-height: 1.55; color: var(--ink); }
+  .why-list li + li { margin-top: 6px; }
+  .why-list a { font-size: 13px; }
+  .why-plain { margin: 0; line-height: 1.55; color: var(--ink); }
+  .caveat { margin: 12px 0 0; font-size: 14px; color: var(--sapphire); background: var(--wash); border-radius: 8px; padding: 9px 12px; }
+  .also { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+  details.send { margin-top: 14px; }
+  details.send summary { cursor: pointer; font-size: 14px; color: var(--ultramarine); }
+  details.send .note-body { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; line-height: 1.6; background: #fff; }
+  details.send .note-body p { margin: 0; } details.send .note-body p + p { margin-top: 8px; }
+  .card .side { display: grid; gap: 10px; align-content: start; }
+  .seg.four { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; }
+  .seg.four button { border-radius: 12px; padding: 9px 10px; }
+  .seg button[data-choice=ask][aria-pressed=true] { background: var(--ultramarine); color: #fff; }
+  .seg button[data-choice=talking][aria-pressed=true], .seg button[data-choice=skip][aria-pressed=true] { background: var(--sapphire); color: #fff; }
+  .seg button[data-choice=dont_contact][aria-pressed=true] { background: var(--ink); color: #fff; }
+  @media (max-width: 760px) {
+    .card { grid-template-columns: minmax(0, 1fr); }
+    .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: 8px; }
+  }
+
   /* states */
   .callout { border-left: 3px solid var(--ultramarine); background: var(--ultra-soft); border-radius: 0 10px 10px 0; padding: 18px 22px; margin: 0 0 28px; }
   .callout p { margin: 0; } .callout p + p { margin-top: 6px; }
@@ -182,6 +221,9 @@
     <div id="empty" class="empty hide"></div>
     <div id="chooser" class="chooser hide"></div>
 
+    <div id="chips" class="chips hide" role="group" aria-label="Filter by customer type"></div>
+    <div id="cards" class="hide"></div>
+
     <table class="review hide" id="table">
       <colgroup><col class="c-name"><col class="c-title"><col class="c-org"><col class="c-why"><col class="c-choice"><col class="c-note"></colgroup>
       <thead><tr><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Organization</th><th scope="col">Why we think they're a fit</th><th scope="col">Keep / Cut</th><th scope="col">Note (optional)</th></tr></thead>
@@ -205,6 +247,50 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
   const NOTE_MAX = 500, NOTE_DEBOUNCE = 600;
+  // org cards (connector model): rows with a tier. Rows without one render in the original table.
+  const TIERS = [["strong", "Strong fit", "Start here"], ["good", "Good fit", "Worth a conversation"],
+    ["possible", "Possible fit", "A looser fit; your call"], ["", "Also on the list", ""]];
+  const CARD_CHOICES = [["ask", "Ask"], ["talking", "Already talking"], ["skip", "Skip"], ["dont_contact", "Don't contact"]];
+  const INTRO_PEOPLE = "These are people the Alloy team knows who might want to meet you. Mark Keep for anyone you'd like us to ask, Cut for anyone we shouldn't contact (current customers, active deals, people to avoid). Nobody hears from us until you submit.";
+  const INTRO_ORGS = "These are organizations where someone the Alloy team knows can help us reach the right person, strongest fit first. "
+    + "Pick Ask for any you'd like us to pursue, Already talking if you're in touch with them, Skip to pass for now, or Don't contact. Nobody hears from us until you submit.";
+
+  // Rich text from the repo (rationale, the note we'd send) is never set as HTML. It is parsed into DOM nodes:
+  // text goes in with textContent, and only [label](url) with a strict http(s) url becomes an <a>. The repo
+  // HTML-escapes rationale text; those entities are decoded here into text nodes only, so markup stays inert.
+  const SAFE_URL = /^https?:\/\/[^\s"'`<>()\[\]\\]+$/;
+  const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#96;": "`" };
+  const unent = (t) => String(t).replace(/&(amp|lt|gt|quot|#39|#96);/g, (m) => ENT[m]);
+  function appendRich(el, text, decode) {
+    const s = String(text || ""), dec = decode ? unent : (x) => x;
+    let last = 0;
+    for (const m of s.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+      el.append(document.createTextNode(dec(s.slice(last, m.index))));
+      const url = unent(m[2]);
+      if (SAFE_URL.test(url)) {
+        const a = document.createElement("a");
+        a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = dec(m[1]);
+        el.append(a);
+      } else el.append(document.createTextNode(dec(m[1])));
+      last = m.index + m[0].length;
+    }
+    el.append(document.createTextNode(dec(s.slice(last))));
+  }
+  function fillRationale(ul, text) {
+    for (const line of String(text || "").split("\n")) {
+      const t = line.replace(/^\s*[-*]\s+/, "").trim();
+      if (!t) continue;
+      const li = document.createElement("li"); appendRich(li, t, true); ul.append(li);
+    }
+  }
+  function fillNote(box, text) {
+    for (const para of String(text || "").split(/\n\s*\n/)) {
+      if (!para.trim()) continue;
+      const p = document.createElement("p");
+      para.trim().split("\n").forEach((ln, i) => { if (i) p.append(document.createElement("br")); appendRich(p, ln, false); });
+      box.append(p);
+    }
+  }
   const LOCKED = "These answers were already submitted, so they're locked. Reply to Mike's email if something needs to change.";
 
   // read the hash before supabase-js consumes a magic-link token or error from it
@@ -224,7 +310,7 @@
 
   // S: the signed-in CEO's view of one company's newest batch
   const S = { user: null, companies: [], company: null, batch: null, rows: [], answers: {}, submittedAt: null,
-    timers: {}, chains: {}, pending: 0, failed: new Set() };
+    timers: {}, chains: {}, pending: 0, failed: new Set(), cards: false, filter: "" };
 
   // ---------- sign in ----------
   $("loginForm").addEventListener("submit", async (e) => {
@@ -292,9 +378,9 @@
 
   function reset() {
     for (const t of Object.values(S.timers)) clearTimeout(t);
-    Object.assign(S, { company: null, batch: null, rows: [], answers: {}, submittedAt: null, timers: {}, chains: {}, pending: 0, failed: new Set() });
-    for (const id of ["confirm", "empty", "chooser", "table", "bar"]) $(id).classList.add("hide");
-    $("rows").innerHTML = ""; $("saveState").textContent = "";
+    Object.assign(S, { company: null, batch: null, rows: [], answers: {}, submittedAt: null, timers: {}, chains: {}, pending: 0, failed: new Set(), cards: false, filter: "" });
+    for (const id of ["confirm", "empty", "chooser", "table", "bar", "chips", "cards"]) $(id).classList.add("hide");
+    $("rows").innerHTML = ""; $("cards").innerHTML = ""; $("chips").innerHTML = ""; $("saveState").textContent = "";
   }
 
   function emptyState(text) {
@@ -311,7 +397,7 @@
     $("intro").classList.remove("hide"); $("glance").classList.remove("hide");
     $("glance").textContent = "Loading...";
     const [rows, answers, subs] = await Promise.all([
-      sb.from("review_rows").select("id,batch,rank,name,title,org,why,published_at").eq("company_slug", c.slug).order("published_at", { ascending: false }),
+      sb.from("review_rows").select("*").eq("company_slug", c.slug).order("published_at", { ascending: false }),
       sb.from("review_answers").select("row_id,choice,note").eq("company_slug", c.slug),
       sb.from("review_submissions").select("batch,submitted_at").eq("company_slug", c.slug).order("submitted_at", { ascending: false }),
     ]);
@@ -325,6 +411,11 @@
     for (const a of answers.data || []) if (ids.has(a.row_id)) S.answers[a.row_id] = { choice: a.choice || null, note: a.note || "" };
     const sub = (subs.data || []).find((s) => s.batch === S.batch);
     S.submittedAt = sub ? sub.submitted_at : null;
+    S.cards = S.rows.some((r) => r.tier);
+    if (S.cards) {
+      $("companyName").innerHTML = `Organizations that could be a fit for <em>${esc(c.name)}</em>`;
+      $("intro").textContent = INTRO_ORGS;
+    } else $("intro").textContent = INTRO_PEOPLE;
     render();
   }
 
@@ -343,10 +434,70 @@
         <span class="count" data-count>${note.length}/${NOTE_MAX}</span></td></tr>`;
   }
 
+  const alsoList = (r) => Array.isArray(r.also_via) ? r.also_via.filter((x) => typeof x === "string" && x.trim()) : [];
+
+  // the card shell uses esc() for every plain field; rationale and the note are filled as DOM nodes after
+  function cardHtml(r) {
+    const a = S.answers[r.id] || {}, note = a.note || "", off = S.submittedAt ? " disabled" : "";
+    const label = r.tier ? r.org || r.name : r.name;
+    const btn = ([k, text]) => `<button type="button" data-choice="${k}" aria-pressed="${a.choice === k}"${off}>${text}</button>`;
+    const facts = r.tier
+      ? `${r.target ? `<dt>Who we'd ask for</dt><dd>${esc(r.target)}</dd>` : ""}${r.route ? `<dt>How we'd get there</dt><dd>${esc(r.route)}</dd>` : ""}`
+      : `<dt>Who</dt><dd>${esc([r.title, r.org].filter(Boolean).join(", "))}</dd>`;
+    const also = alsoList(r);
+    return `<article class="card" data-row="${esc(r.id)}" data-state="${esc(a.choice || "")}" data-type="${esc(r.org_type || "")}">
+      <div class="main">
+        <h3>${esc(label)}${r.org_type ? `<span class="tag">${esc(r.org_type)}</span>` : ""}</h3>
+        <dl class="facts">${facts}</dl>
+        ${r.tier ? `<ul class="why-list" data-rationale></ul>` : `<p class="why-plain">${esc(r.why)}</p>`}
+        ${r.caveat ? `<p class="caveat">Worth knowing: ${esc(r.caveat)}</p>` : ""}
+        ${also.length ? `<p class="also">Also reachable through ${esc(also.join("; "))}</p>` : ""}
+        ${r.email_lines ? `<details class="send"><summary>What we'd send</summary><div class="note-body" data-note></div></details>` : ""}
+      </div>
+      <div class="side">
+        <div class="seg four" role="group" aria-label="Your choice for ${esc(label)}">${CARD_CHOICES.map(btn).join("")}</div>
+        <textarea rows="2" maxlength="${NOTE_MAX}" aria-label="Note about ${esc(label)} (optional)"
+          placeholder="${S.submittedAt ? "" : "Anything we should know?"}"${off}>${esc(note)}</textarea>
+        <span class="count" data-count>${note.length}/${NOTE_MAX}</span>
+      </div></article>`;
+  }
+
+  function renderCards() {
+    const types = [...new Set(S.rows.map((r) => r.org_type).filter(Boolean))].sort();
+    if (S.filter && !types.includes(S.filter)) S.filter = "";
+    const chips = $("chips");
+    if (types.length > 1) {
+      const chip = (v, text, n) => `<button type="button" data-filter="${esc(v)}" aria-pressed="${S.filter === v}">${esc(text)} (${n})</button>`;
+      chips.innerHTML = chip("", "All", S.rows.length) + types.map((t) => chip(t, t, S.rows.filter((r) => r.org_type === t).length)).join("");
+      chips.classList.remove("hide");
+      chips.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => { S.filter = b.dataset.filter; applyFilter(); }));
+    } else chips.classList.add("hide");
+    $("cards").innerHTML = TIERS.map(([k, title, sub]) => {
+      const rows = S.rows.filter((r) => (r.tier || "") === k);
+      if (!rows.length) return "";
+      return `<section class="tier" data-tier="${k || "other"}"><div class="tier-head"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
+        ${rows.map(cardHtml).join("")}</section>`;
+    }).join("");
+    for (const r of S.rows) {
+      const el = $("cards").querySelector(`[data-row="${CSS.escape(r.id)}"]`);
+      if (!el) continue;
+      const ul = el.querySelector("[data-rationale]"); if (ul) fillRationale(ul, r.rationale);
+      const nb = el.querySelector("[data-note]"); if (nb) fillNote(nb, r.email_lines);
+    }
+    $("cards").classList.remove("hide");
+    applyFilter();
+  }
+
+  function applyFilter() {
+    $("chips").querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === S.filter)));
+    $("cards").querySelectorAll(".card").forEach((el) => el.classList.toggle("hide", !!S.filter && el.dataset.type !== S.filter));
+    $("cards").querySelectorAll(".tier").forEach((sec) => sec.classList.toggle("hide", !sec.querySelector(".card:not(.hide)")));
+  }
+
   function render() {
-    $("rows").innerHTML = S.rows.map(rowHtml).join("");
-    $("table").classList.remove("hide");
-    for (const tr of $("rows").querySelectorAll("tr[data-row]")) {
+    if (S.cards) renderCards();
+    else { $("rows").innerHTML = S.rows.map(rowHtml).join(""); $("table").classList.remove("hide"); }
+    for (const tr of document.querySelectorAll("#rows [data-row], #cards [data-row]")) {
       const id = tr.dataset.row;
       tr.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => setChoice(id, b.dataset.choice)));
       const ta = tr.querySelector("textarea");
@@ -370,14 +521,19 @@
 
   function tally() {
     const n = S.rows.length, k = S.rows.filter((r) => S.answers[r.id]?.choice).length;
-    $("glance").textContent = `${n} ${n === 1 ? "person" : "people"} · ${k} marked`;
-    $("barText").textContent = k === n ? "Every row is marked. Submit when you're ready." : `${k} of ${n} marked. Mark Keep or Cut on every row to submit.`;
+    if (S.cards) {
+      $("glance").textContent = `${n} ${n === 1 ? "organization" : "organizations"} · ${k} marked`;
+      $("barText").textContent = k === n ? "Every organization has an answer. Submit when you're ready." : `${k} of ${n} marked. Pick an option for every organization to submit.`;
+    } else {
+      $("glance").textContent = `${n} ${n === 1 ? "person" : "people"} · ${k} marked`;
+      $("barText").textContent = k === n ? "Every row is marked. Submit when you're ready." : `${k} of ${n} marked. Mark Keep or Cut on every row to submit.`;
+    }
     $("barFill").style.width = n ? `${Math.round((k / n) * 100)}%` : "0";
     $("submit").disabled = !!S.submittedAt || k !== n || n === 0;
   }
 
   function paint(id) {
-    const tr = $("rows").querySelector(`tr[data-row="${CSS.escape(id)}"]`), a = S.answers[id] || {};
+    const tr = document.querySelector(`#rows [data-row="${CSS.escape(id)}"], #cards [data-row="${CSS.escape(id)}"]`), a = S.answers[id] || {};
     if (!tr) return;
     tr.dataset.state = a.choice || "";
     tr.querySelectorAll("[data-choice]").forEach((b) => b.setAttribute("aria-pressed", String(a.choice === b.dataset.choice)));
