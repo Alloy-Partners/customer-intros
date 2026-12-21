@@ -1,7 +1,10 @@
 # customer-intros
 
 The page where an Alloy Partners portfolio-company CEO reviews the people the Alloy team could introduce them to,
-marks each one Keep or Cut (with an optional note), and submits.
+marks each one Keep or Cut (with an optional note), and submits. Batches from the connector model show org cards
+instead: sorted Strong / Good / Possible, filterable by customer type, each with who we'd ask for, how we'd get
+there, the rationale with sources, and the note we'd send, and four choices (Ask, Already talking, Skip, Don't
+contact). Rich text is built as DOM text nodes; only strict http(s) links become anchors.
 
 `check/` is the Relationship Check: an Alloy teammate signs in with their Alloy email and rates how well they know
 each of their connections (Close / Know / Met / Don't know / Private, optional note). It saves as they go; they see only

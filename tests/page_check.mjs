@@ -360,6 +360,115 @@ await check("mobile (390px): rows render as stacked cards, no horizontal scroll"
   await ctx.close();
 });
 
+// ---------- org cards (connector model) ----------
+const card = (id, rank, tier, org_type, extra = {}) => ({ id, company_slug: "acme-health", batch: "2026-12-21", rank,
+  published_at: "2026-12-21T10:00:00Z", name: `Org ${id}`, org: `Org ${id}`, title: null, why: null, tier, org_type,
+  target: `Pat ${id}, VP Patient Financial Services`, route: `Through Ann ${id} at Org ${id}, via Sam`,
+  rationale: `- 412-bed hospital ([example.org](https://example.org/${id}))\n- Took a CMS penalty`,
+  caveat: tier === "possible" ? "Title not confirmed publicly." : null,
+  email_lines: `Pat - I'm reaching out about Org ${id}. Would you be open to 20 minutes with [Lee Doe](https://example.org/ceo)?`,
+  also_via: [], ...extra });
+const cardRows = [
+  card("c3", 3, "possible", "Health plan"),
+  card("c1", 1, "strong", "Hospital", { also_via: ["Bo Synthetic, via Lee"] }),
+  card("c2", 2, "good", "Health center", { rationale:
+    "- &lt;script&gt;window.__pwned=1&lt;/script&gt; big clinic ([x](javascript:alert(1)))\n- &lt;img src=x onerror=&quot;window.__pwned=2&quot;&gt; and [ok](https://example.org/ok)",
+    email_lines: "Hi there - <img src=x onerror=\"window.__pwned=3\"> [bad](javascript:window.__pwned=4)" }),
+];
+const cards = (over = {}) => base({ tables: { companies: [company], review_rows: cardRows, review_answers: [], review_submissions: [] }, ...over });
+
+await check("cards: tier sections in order with the plain-English labels, org header, glance in organizations", async () => {
+  const { page, ctx } = await signedIn(cards());
+  eq((await page.locator(".tier-head h2").allInnerTexts()).map((s) => s.trim()), ["Strong fit", "Good fit", "Possible fit"], "sections");
+  eq((await page.locator(".tier-head span").allInnerTexts()).map((s) => s.trim().toLowerCase()), ["start here", "worth a conversation", "a looser fit; your call"], "subtitles");
+  assert((await page.locator("#companyName").innerText()).includes("Organizations that could be a fit for"), "card heading");
+  eq((await page.locator("#glance").innerText()).trim(), "3 organizations · 0 marked", "glance");
+  assert(await page.locator("#table").isHidden(), "people table hidden");
+  const c1 = page.locator('[data-row="c1"]');
+  assert((await c1.innerText()).includes("Pat c1, VP Patient Financial Services"), "target");
+  assert((await c1.innerText()).includes("Through Ann c1 at Org c1, via Sam"), "route");
+  assert((await c1.innerText()).includes("Also reachable through Bo Synthetic, via Lee"), "also reachable");
+  eq(await c1.locator(".why-list a").getAttribute("href"), "https://example.org/c1", "source link");
+  eq(await c1.locator(".why-list a").getAttribute("rel"), "noopener noreferrer", "rel");
+  assert((await page.locator('[data-row="c3"]').innerText()).includes("Worth knowing: Title not confirmed publicly."), "caveat");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/cards-desktop.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("cards: rationale and note markup is inert (script, onerror, javascript: urls)", async () => {
+  const { page, ctx } = await signedIn(cards());
+  await page.click('[data-row="c2"] details summary');
+  await page.waitForTimeout(100);
+  eq(await page.evaluate(() => window.__pwned), undefined, "nothing executed");
+  const c2 = page.locator('[data-row="c2"]');
+  eq(await c2.locator("script, img").count(), 0, "no script or img elements");
+  const hrefs = await c2.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  eq(hrefs, ["https://example.org/ok"], "only the http(s) link survives");
+  const t = await c2.innerText();
+  assert(t.includes("<script>window.__pwned=1</script> big clinic"), "script shown as text");
+  assert(t.includes("onerror="), "onerror shown as text");
+  await ctx.close();
+});
+
+await check("cards: 'What we'd send' expands; four choices save; submit needs every card", async () => {
+  const { page, ctx } = await signedIn(cards());
+  const c1 = page.locator('[data-row="c1"]');
+  assert(!(await c1.locator("details").evaluate((d) => d.open)), "collapsed by default");
+  await c1.locator("details summary").click();
+  assert((await c1.locator(".note-body").innerText()).includes("Would you be open to 20 minutes with Lee Doe"), "note text");
+  eq((await c1.locator("[data-choice]").allInnerTexts()).map((s) => s.trim()), ["Ask", "Already talking", "Skip", "Don't contact"], "choices");
+  await page.click('[data-row="c1"] [data-choice=ask]');
+  await page.click('[data-row="c2"] [data-choice=talking]');
+  assert(await page.locator("#submit").isDisabled(), "disabled at 2/3");
+  await page.click('[data-row="c3"] [data-choice=dont_contact]');
+  await page.waitForFunction(() => !document.querySelector("#submit").disabled, null, { timeout: 3000 });
+  await page.click('[data-row="c3"] [data-choice=skip]');
+  await page.waitForFunction(() => window.__calls.filter((c) => c.table === "review_answers" && c.op === "upsert").length >= 4, null, { timeout: 3000 });
+  const ups = await writes(page, "review_answers", "upsert");
+  eq(ups.map((u) => u.payload.choice), ["ask", "talking", "dont_contact", "skip"], "choices saved");
+  eq(await page.locator('[data-row="c3"]').getAttribute("data-state"), "skip", "state painted");
+  await page.click("#submit");
+  await page.waitForSelector("#confirm:not(.hide)", { timeout: 3000 });
+  eq((await writes(page, "review_submissions", "insert")).length, 1, "submitted");
+  assert(await page.locator('[data-row="c1"] [data-choice=skip]').isDisabled(), "locked after submit");
+  await ctx.close();
+});
+
+await check("cards: customer-type chips filter the list without changing what's required", async () => {
+  const { page, ctx } = await signedIn(cards());
+  eq((await page.locator("#chips button").allInnerTexts()).map((s) => s.trim()), ["All (3)", "Health center (1)", "Health plan (1)", "Hospital (1)"], "chips");
+  await page.click('#chips [data-filter="Hospital"]');
+  eq(await page.locator(".card:not(.hide)").count(), 1, "one visible");
+  assert(await page.locator('.tier[data-tier="good"]').isHidden(), "empty section hidden");
+  await page.click('#chips [data-filter=""]');
+  eq(await page.locator(".card:not(.hide)").count(), 3, "all visible again");
+  await ctx.close();
+});
+
+await check("cards: saved answers (new and old choice values) load back", async () => {
+  const s = cards(); s.tables.review_answers = [{ row_id: "c1", company_slug: "acme-health", choice: "talking", note: "In a pilot" }];
+  const { page, ctx } = await signedIn(s);
+  eq(await page.locator('[data-row="c1"] [data-choice=talking]').getAttribute("aria-pressed"), "true", "restored");
+  eq(await page.locator('[data-row="c1"] textarea').inputValue(), "In a pilot", "note restored");
+  await ctx.close();
+});
+
+await check("cards: mobile (390px) stacks cards, no horizontal scroll, sticky submit visible", async () => {
+  const { page, ctx } = await signedIn(cards(), { viewport: { width: 390, height: 844 } });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no horizontal overflow");
+  assert(await page.locator("#bar").isVisible(), "submit bar visible");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/cards-mobile.png`, fullPage: true });
+  await ctx.close();
+});
+
+await check("old keep/cut rows still render in the people table when the batch has no tiers", async () => {
+  const { page, ctx } = await signedIn(base());
+  assert(await page.locator("#cards").isHidden(), "no cards");
+  eq(await page.locator("#rows [data-row]").count(), 3, "table rows");
+  eq((await page.locator("#intro").innerText()).trim(), INTRO, "people intro kept");
+  await ctx.close();
+});
+
 await check("page source: no secret key names; publishable key only; pinned CDN with SRI; no other scripts", async () => {
   const files = ["index.html", "config.js"].map((f) => join(ROOT, f));
   const src = (await Promise.all(files.map((f) => readFile(f, "utf8")))).join("\n");
@@ -371,7 +480,7 @@ await check("page source: no secret key names; publishable key only; pinned CDN 
   eq(scripts.filter((s) => /^https?:/.test(s)), ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"], "external scripts");
   assert(sawIntegrity, "CDN script carries a sha384 integrity attribute");
   assert(!/google-analytics|googletagmanager|gtag\(|plausible|segment\.com|hotjar/i.test(src), "no analytics");
-  assert(!src.includes("\u2014"), "no em dashes");
+  assert(!src.includes("\u2014") && !src.includes("\u2013"), "no em or en dashes");
 });
 
 await check("no unexpected outside requests or page errors", async () => { eq(outside, [], "outside requests / errors"); });
